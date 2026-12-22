@@ -100,7 +100,7 @@ them in a report.
 **Cloud method** (uses your iRobot account once; RoombaLab itself stays local). The password is not
 shown on screen nor kept in the shell history:
 ```bash
-read "IR_USER?iRobot email: " && read -s "IR_PASS?iRobot password: " && echo && docker run --rm -it -e IR_USER="$IR_USER" -e IR_PASS="$IR_PASS" node:20-bookworm sh -c 'npm install -g dorita980 >/dev/null 2>&1 && get-roomba-password-cloud "$IR_USER" "$IR_PASS"'; unset IR_USER IR_PASS
+printf 'iRobot email: ' && read -r IR_USER && printf 'iRobot password: ' && read -rs IR_PASS && echo && docker run --rm -it -e IR_USER="$IR_USER" -e IR_PASS="$IR_PASS" node:20-bookworm sh -c 'npm install -g dorita980 >/dev/null 2>&1 && get-roomba-password-cloud "$IR_USER" "$IR_PASS"'; unset IR_USER IR_PASS
 ```
 It prints each robot on the account with its BLID and password.
 
@@ -126,6 +126,7 @@ Set at least:
 | `ROOMBA_IP` | the robot's fixed IP from step 5 |
 | `ROOMBA_BLID`, `ROOMBA_PASSWORD` | from step 6 |
 | `HOST_PORT` | `8080`, or another port if 8080 is already used on this Mac |
+| `HOST_ADDRESS`, `WEB_PASSWORD` | only to open the interface from another device: see step 10 |
 
 The other settings are explained in the file itself.
 
@@ -142,7 +143,11 @@ Wait for `Connected to Roomba 192.168.1.96`, then press `Ctrl+C` (the lab keeps 
 
 Check:
 - open <http://localhost:8080>: the header shows a green **connected** dot;
-- **Raw data** tab → **Verify integrity**: "Chain intact".
+- **Raw data** tab → **Verify integrity**: "Chain intact";
+- after a minute, `docker ps` shows the container as `healthy`.
+
+Then set `REQUIRE_EXISTING_DATABASE=yes` in `.env`: from now on the lab stops with an error, instead of starting an
+empty database, if its data is ever missing.
 
 ## 9. Keep it running 24/7
 
@@ -162,11 +167,17 @@ Test once: restart the Mac, wait two minutes, open <http://localhost:8080>.
 
 ## 10. Use it from a phone
 
-On a phone connected to the UniFi Wi-Fi, open `http://<Mac fixed IP>:8080`. The **Robot** tab opens on
-the control panel.
+By default the interface answers on the Mac only. To open it from a phone, set in `.env`:
 
-The interface has **no login**: anyone on the UniFi network can send commands. To reach it from the
-academic network, add one UniFi **port forward** to the Mac's port 8080 only, limited to your own
+- `HOST_ADDRESS`: the Mac's fixed IP (step 4). `http://localhost:8080` then no longer answers: use this address
+  everywhere;
+- `WEB_PASSWORD`: a long password. Without it, anyone on the UniFi network can send commands and read the data.
+
+Apply with `docker compose up -d`. On a phone connected to the UniFi Wi-Fi, open `http://<Mac fixed IP>:8080` and log in
+as `roombalab`. The **Robot** tab opens on the control panel. The login is not encrypted on the way. If you open the
+interface by a name rather than an address, add that name to `ALLOWED_HOSTS`.
+
+To reach it from the academic network, add one UniFi **port forward** to the Mac's port 8080 only, limited to your own
 addresses if UniFi allows it, and check with IT that inbound connections are allowed. Never forward
 port 8883 to the robot.
 
@@ -178,20 +189,21 @@ container writes can corrupt it.
 - Readable copy: `data/snapshots/roombalab-latest.sqlite` (with its `.sha256`), refreshed at start-up,
   every `SNAPSHOT_HOURS` and with the **Copy database** button. Open it with any SQLite tool.
 - Export of the raw log: **Raw data → Export JSONL**.
-- Direct query on the live database, through the container:
-  ```bash
-  docker compose exec roombalab /app/.venv/bin/python -m sqlite3 /db/roombalab.sqlite
-  ```
+- Exercises that change data: always on a copy, never on the live database.
 
-For a backup, copy `data/snapshots/` elsewhere.
+For a backup, copy the whole `data/` folder elsewhere: the readable copy, the archives, and the anchors that make
+later changes detectable ([integrity](integrity.md)).
 
-### Disk space
+### Size of the data
 
-Every `RETENTION_CHECK_HOURS` (and at start-up) RoombaLab checks Docker's disk and the Mac's disk. If
-either is at or above `DISK_THRESHOLD_PCT`, raw data older than `RETENTION_MIN_DAYS` is archived to
-`data/archive/` (compressed JSONL with a `.sha256`) and then deleted, oldest Wi-Fi signal messages first.
-Recent data is never deleted, so a disk filled by other files can stay above the threshold: the
-**Raw data** tab shows the usage of both disks and the last clean-up. Growth is about 20 MB a day.
+Every `RETENTION_CHECK_HOURS` (and at start-up) RoombaLab checks the size of its database. Above `MAX_DB_GB`, raw data
+older than `RETENTION_MIN_DAYS` is archived to `data/archive/` (compressed JSONL with a `.sha256`), read back, and then
+deleted, oldest Wi-Fi signal messages first. Growth is about 20 MB a day, so the default of 10 GB is about 16 months.
+
+- **To protect a run** (used in a report, an exercise…): Trajectory tab → choose the run → **Keep this run**.
+- **A disk filled by other files** only shows a warning in the **Raw data** tab: deleting robot data would not help.
+- **Archives** stay on the disk and are not counted in `MAX_DB_GB`: the **Raw data** tab shows their size.
+- **The database file does not shrink** after a clean-up: the freed space inside it is reused for new messages.
 
 ## 12. Update
 
@@ -206,6 +218,13 @@ docker compose up -d --build
 ```
 The database volume is kept.
 
+**Coming from 0.2:**
+
+- the interface now answers on this computer only: to keep using it from a phone, follow step 10;
+- the clean-up depends on the size of the database (`MAX_DB_GB`), no longer on how full the disk is;
+- the database is converted at the first start (one column added). Take a copy of `data/snapshots/` first: 0.2 reports
+  the messages written by 0.3 as a break in the chain.
+
 ## 13. Troubleshooting
 
 | Symptom | Cause and fix |
@@ -215,6 +234,10 @@ The database volume is kept.
 | Log: `rejected the credentials` | Wrong or outdated BLID/password: redo step 6, edit `.env`, then `docker compose up -d`. |
 | Log: `Roomba unreachable … timed out` | Mac or robot not on the UniFi network, wrong IP, or client isolation on (step 4). Test with `nc` (step 5). |
 | Connected, then drops when the phone app opens | The robot accepts one local client at a time; close the iRobot app. |
+| The page asks for a login that is refused | User `roombalab` (or `WEB_USER`), password `WEB_PASSWORD` of `.env`; apply changes with `docker compose up -d`. |
+| `unknown host name` | The page was opened by a name: use the IP address, or add the name to `ALLOWED_HOSTS`. |
+| The container is `unhealthy` | The header of the page, or `curl http://localhost:8080/api/health`, gives the reason. |
+| Log: `No database at …` | The data is missing. See whether its disk or folder is there; do not delete anything. |
 | `port is already allocated` | Another program uses the port: change `HOST_PORT` in `.env`, then `docker compose up -d`. |
 | Docker commands fail with `Cannot connect to the Docker daemon` | Docker Desktop is not running: start it (step 2). |
 

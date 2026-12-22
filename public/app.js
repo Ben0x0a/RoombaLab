@@ -1,4 +1,5 @@
 // RoombaLab web UI logic. Used by: public/index.html. Uses: the JSON API in src/roombalab/server.py.
+// Every value from the robot goes through esc() before it is inserted: it is data, never HTML.
 // Every displayed value keeps a link to its raw_message_id, so a conclusion can be traced back to the raw data.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -44,11 +45,11 @@ async function loadRobot() {
     $("#rstats").innerHTML = '<p class="muted">No data received from the robot yet.</p>'; $("#ctrlstate").textContent = "No data from the robot yet"; return;
   }
   const bat = val("batPct"), phase = val("cleanMissionStatus.phase"), err = st.error, cycle = val("cleanMissionStatus.cycle");
-  $("#ctrlstate").innerHTML = `${esc(st.phase?.label ?? "Unknown state")}${bat == null ? "" : ` · ${bat} %`}` +
+  $("#ctrlstate").innerHTML = `${esc(st.phase?.label ?? "Unknown state")}${bat == null ? "" : ` · ${esc(bat)} %`}` +
     (err ? ` · <span class="bad">${esc(err.label ?? "error " + err.code)}</span>` : "") + ` <small>${esc(ago(st.last_message_at))}</small>`;
   const cards = [
     stat("State", esc(st.phase?.label ?? "—"), `raw: <code>${esc(phase)}</code> · ${esc(st.phase?.source ?? "")}`, rid("cleanMissionStatus.phase")),
-    stat("Battery", bat == null ? "—" : `${bat} %`, "", rid("batPct"), bat == null ? "" : `<div class="bar"><i style="width:${Math.min(100, bat)}%"></i></div>`),
+    stat("Battery", bat == null ? "—" : `${esc(bat)} %`, "", rid("batPct"), bat == null ? "" : `<div class="bar"><i style="width:${Math.min(100, Number(bat) || 0)}%"></i></div>`),
     stat("Bin", val("bin.present") === false ? '<span class="bad">missing</span>' : val("bin.full") ? '<span class="warn">full</span>' : val("bin.present") ? "in place" : "—",
       "", rid("bin.full")),
     stat("Error", err ? `<span class="bad">${esc(err.code)} — ${esc(err.label ?? "unknown code")}</span>` : '<span class="ok">none</span>',
@@ -56,9 +57,9 @@ async function loadRobot() {
       rid("cleanMissionStatus.error")),
     stat("Mission", cycle && cycle !== "none" ? esc(cycle) : "none",
       `#${esc(val("cleanMissionStatus.nMssn") ?? "—")} · ${esc(val("cleanMissionStatus.mssnM") ?? 0)} min`, rid("cleanMissionStatus.cycle")),
-    stat("Wi-Fi signal", val("signal.rssi") == null ? "—" : `${val("signal.rssi")} dBm`, val("signal.snr") == null ? "" : `SNR ${val("signal.snr")}`, rid("signal.rssi")),
+    stat("Wi-Fi signal", val("signal.rssi") == null ? "—" : `${esc(val("signal.rssi"))} dBm`, val("signal.snr") == null ? "" : `SNR ${esc(val("signal.snr"))}`, rid("signal.rssi")),
     stat("Firmware", esc(val("softwareVer") ?? "—"), "", rid("softwareVer")),
-    stat("Run time", val("bbrun.hr") == null ? "—" : `${val("bbrun.hr")} h ${val("bbrun.min") ?? 0} min`, "robot's lifetime counter", rid("bbrun.hr")),
+    stat("Run time", val("bbrun.hr") == null ? "—" : `${esc(val("bbrun.hr"))} h ${esc(val("bbrun.min") ?? 0)} min`, "robot's lifetime counter", rid("bbrun.hr")),
   ];
   $("#rstats").innerHTML = cards.join("");
 }
@@ -113,7 +114,10 @@ function runDetails(r) {
   return `<div class="stats" style="margin-bottom:12px">` +
     cell("Run number", esc(m.nMssn ?? "—"), '<span class="tag raw">MEASURED</span> nMssn') +
     cell("Started", esc(fmtTime(r.start.received_at)), `<span class="tag raw">MEASURED</span> cycle “${esc(m.cycle)}” · initiator ${esc(m.initiator ?? "—")}`, r.start.raw_id) +
-    cell(r.kind === "docking" ? "Ended" : "Cleaning ended", r.end ? esc(fmtTime(r.end.received_at)) : "ongoing", r.end ? '<span class="tag raw">MEASURED</span> cycle back to “none”' : "", r.end?.raw_id) +
+    cell(r.kind === "docking" ? "Ended" : "Cleaning ended", r.end ? esc(fmtTime(r.end.received_at)) : "ongoing",
+      !r.end ? "" : r.end_observed ? '<span class="tag raw">MEASURED</span> cycle back to “none”' : '<span class="tag der">DERIVED</span> last message before the interruption: the real end was not recorded', r.end?.raw_id) +
+    (d.interruptions.length ? cell("Recording", `<span class="warn">interrupted</span>`, `<span class="tag der">DERIVED</span> ${esc(d.interruptions.length)} event(s): ` +
+      esc([...new Set(d.interruptions.map(i => i.silence_seconds ? `silence of ${fmtDur(i.silence_seconds)}` : i.operation))].join(", ")), d.interruptions[0].raw_id) : "") +
     (r.return_to_dock ? cell("Return to dock", r.return_to_dock.end ? `${esc(fmtTime(r.return_to_dock.start.received_at))} → ${esc(fmtTime(r.return_to_dock.end.received_at).slice(-8))}` : "on its way",
       `<span class="tag raw">MEASURED</span> ${esc(r.return_to_dock.phases.join(" → "))} · same run number · ${r.derived.return_leg_positions} positions sent by the robot on the way` +
       (r.derived.return_leg_positions ? "" : " (the path home is not observable)"), r.return_to_dock.start.raw_id) : "") +
@@ -121,7 +125,7 @@ function runDetails(r) {
     cell("Duration", fmtDur(dur), '<span class="tag der">DERIVED</span> start → end' + (m.mssnM ? ` · robot says ${esc(m.mssnM)} min` : "")) +
     cell("Path", `${d.positions} points`, `<span class="tag der">DERIVED</span> length ${esc(d.path_length_reported_units)} (reported units)`) +
     cell("Phases", esc(r.phases.join(" → ") || "—"), '<span class="tag raw">MEASURED</span>' + (r.errors.length ? ` · errors ${esc(r.errors.join(", "))}` : "")) +
-    `</div><div class="row btns"><button class="b primary" id="runcsv">Export CSV</button><span class="muted" style="font-size:12px">segmentation rules v${esc(d.rules_version)}</span></div>`;
+    `</div><div class="row btns"><button class="b primary" id="runcsv">Export CSV</button>${r.end ? '<button class="b" id="runhold">Keep this run</button>' : ""}<span class="muted" style="font-size:12px">segmentation rules v${esc(d.rules_version)}</span></div>`;
 }
 async function loadMap() {
   const src = $("#trajsrc").value, live = src === "live";
@@ -131,9 +135,16 @@ async function loadMap() {
   const run = live ? null : runsCache.find(r => r.id === src);
   $("#rundetails").innerHTML = run ? runDetails(run) : "";
   if (run) $("#runcsv").onclick = () => { location.href = `/api/runs/${encodeURIComponent(run.id)}/export.csv`; };
+  if (run?.end) $("#runhold").onclick = () => holdRun(run.id);
   const raw = await api(live ? "/api/positions?limit=" + $("#npts").value : `/api/runs/${encodeURIComponent(src)}/positions`);
   drawCompass();
   drawPath(raw);
+}
+async function holdRun(id) {
+  const reason = prompt("Protect this run from the clean-up. Why must it be kept?");
+  if (!reason) return;
+  try { await post("/api/holds", {run_id: id, reason}); alert("Kept. The holds are listed in the Raw data tab."); }
+  catch (e) { alert(e.message); }
 }
 let lastRaw = [];
 // Drawn at the screen's real resolution, so line widths and marker sizes are actual CSS pixels on any device.
@@ -197,37 +208,47 @@ function drawCompass() {
 
 // ---- Raw data tab
 const gb = b => b < 1e9 ? (b / 1e6).toFixed(1) + " MB" : (b / 1e9).toFixed(1) + " GB";
-function renderStorage(s) {
+function renderStorage(s, holds) {
   const disks = Object.entries(s.usage).map(([k, d]) =>
-    `${esc(k)} <b class="${d.used_pct >= s.threshold_pct ? "bad" : ""}">${d.used_pct} %</b>`).join(" · ");
-  const last = s.last_prune ? ` · last clean-up ${esc(fmtTime(s.last_prune.at))}: ${s.last_prune.rows} rows → <code>${esc(s.last_prune.archive_file)}</code>` : " · no clean-up so far";
-  $("#storage").innerHTML = `Storage: ${disks} (clean-up at ${s.threshold_pct} %, keeps ≥ ${s.min_days} days) · database ${gb(s.db_bytes)}${last}`;
+    `${esc(k)} <b class="${d.used_pct >= s.threshold_pct ? "bad" : ""}">${esc(d.used_pct)} %</b>`).join(" · ");
+  const last = s.last_prune ? ` · last clean-up ${esc(fmtTime(s.last_prune.at))}: ${esc(s.last_prune.rows)} rows → <code>${esc(s.last_prune.archive_file)}</code>` : " · no clean-up so far";
+  $("#storage").innerHTML = `Database <b class="${s.db_bytes > s.max_db_bytes ? "bad" : ""}">${gb(s.db_bytes)}</b> of ${gb(s.max_db_bytes)} (clean-up above it, keeps ≥ ${esc(s.min_days)} days) · archives ${gb(s.archive_bytes)} · ${disks}${last}` +
+    holds.map(h => `<br>Kept: <code>${esc(h.run_id)}</code> “${esc(h.reason)}” since ${esc(fmtTime(h.at))} <button class="link" data-release="${esc(h.seq)}">release</button>`).join("");
 }
+$("#storage").addEventListener("click", async e => {
+  const seq = e.target.dataset.release; if (!seq) return;
+  if (!confirm("Release this run? The clean-up may then archive and delete its data.")) return;
+  try { await post(`/api/holds/${encodeURIComponent(seq)}/release`); loadRaw(); }
+  catch (err) { $("#verifyres").innerHTML = `<div class="banner bad">${esc(err.message)}</div>`; }
+});
 async function loadRaw() {
   const q = new URLSearchParams({limit: 150, errors_only: $("#rawerr").checked, operation: $("#rawop").value});
-  const [a, n, s] = await Promise.all([api("/api/raw?" + q), api("/api/counts"), api("/api/storage")]);
-  renderStorage(s);
+  const [a, n, s, h] = await Promise.all([api("/api/raw?" + q), api("/api/counts"), api("/api/storage"), api("/api/holds")]);
+  renderStorage(s, h);
   $("#counts").textContent = `${n.raw ?? 0} messages · ${n.parse_errors} parse errors · ${n.positions} positions`;
   $("#rawtable").innerHTML = "<table><tr><th>#</th><th>Received</th><th>Operation</th><th>SHA-256</th><th>Parsing</th></tr>" + a.map(x =>
     `<tr><td>${rawLink(x.id)}</td><td>${esc(fmtTime(x.received_at))}</td><td class="path">${esc(x.operation)}<div class="muted">${esc(x.transport)}</div></td>` +
-    `<td><code title="${esc(x.raw_sha256)}">${esc(x.raw_sha256.slice(0, 12))}…</code></td><td>${x.parse_status === "ok" ? '<span class="ok">ok</span>' : `<span class="bad">${esc(x.parse_status)}</span>`}</td></tr>`).join("") + "</table>";
+    `<td><code title="${esc(x.raw_sha256)}">${esc(x.raw_sha256.slice(0, 12))}…</code></td><td>${x.parse_status === "ok" ? '<span class="ok">ok</span>' : x.parse_status === "internal" ? '<span class="muted">not parsed</span>' : `<span class="bad">${esc(x.parse_status)}</span>`}</td></tr>`).join("") + "</table>";
 }
 $("#rawop").onchange = $("#rawerr").onchange = loadRaw;
 $("#export").onclick = () => { location.href = "/api/export/raw.jsonl"; };
 $("#verify").onclick = async () => {
   $("#verifyres").innerHTML = '<div class="banner">Verifying…</div>';
   try {
-    const r = await api("/api/verify");
+    const r = await api("/api/verify?archives=" + $("#verifyarch").checked), an = r.anchors;
+    const extra = (an.matched ? ` ${an.matched} anchors match (newest: seq ${an.newest_seq}).` : " No anchor to compare with yet.") +
+      (r.archives ? ` ${r.archives.checked} of ${r.archives.expected} archives read back.` : "") +
+      (r.unchecked_edges ? ` ${r.unchecked_edges} rows next to older deletions can only be checked with the archives.` : "");
     $("#verifyres").innerHTML = r.ok
-      ? `<div class="banner ok">Chain intact: ${r.checked} messages verified${r.recorded_gaps ? `, ${r.recorded_gaps} gaps all recorded as retention deletions` : ""}. Last link <code>${esc(r.last_chain_sha256?.slice(0, 16))}…</code></div>`
-      : `<div class="banner bad">Break at seq ${esc(r.break_at_seq)}: ${esc(r.reason)} (${r.checked} valid messages before it).</div>`;
+      ? `<div class="banner ok">Chain intact: ${r.checked} messages verified${r.recorded_gaps ? `, ${r.recorded_gaps} gaps all recorded as retention deletions` : ""}.${esc(extra)} Last link: seq ${esc(r.last_seq)}, <code>${esc(r.last_chain_sha256?.slice(0, 16))}…</code></div>`
+      : `<div class="banner bad">Break at seq ${esc(r.break_at_seq)}: ${esc(r.reason)} (${r.checked} valid messages before it${r.break_count > 1 ? `, ${r.break_count} breaks in all` : ""}).</div>`;
   } catch (e) { $("#verifyres").innerHTML = `<div class="banner bad">${esc(e.message)}</div>`; }
 };
 $("#retain").onclick = async () => {
-  if (!confirm("Check disk space now? If a disk is over the threshold, raw data older than the minimum age is archived then deleted.")) return;
+  if (!confirm("Check the size now? If the database is over its limit, raw data older than the minimum age is archived then deleted.")) return;
   try {
-    const r = await post("/api/retention");
-    $("#verifyres").innerHTML = `<div class="banner ${r.deleted_rows || r.message.startsWith("All") ? "ok" : "bad"}">${esc(r.message)}</div>`;
+    const r = await post("/api/retention", {confirm: true});
+    $("#verifyres").innerHTML = `<div class="banner ${r.within_limit ? "ok" : "bad"}">${esc([r.message, ...r.disk_warnings].join(" "))}</div>`;
     loadRaw();
   } catch (e) { $("#verifyres").innerHTML = `<div class="banner bad">${esc(e.message)}</div>`; }
 };
@@ -264,11 +285,11 @@ async function loadSize() {
   sizeLoadedAt = Date.now();
   const h = await api("/api/storage/history"), g = h.growth;
   $("#sizestats").innerHTML =
-    stat("Database", mb(h.db_bytes), '<span class="tag raw">MEASURED</span> file size') +
+    stat("Database", mb(h.db_bytes), '<span class="tag raw">MEASURED</span> space used by the data') +
     stat("Raw messages", h.raw_rows.toLocaleString("en-GB"), '<span class="tag raw">MEASURED</span> rows in the log') +
     stat("Growth", g ? `${g.bytes_per_day >= 0 ? "+" : ""}${mb(g.bytes_per_day)} / day` : "—", g ? `<span class="tag der">DERIVED</span> ${esc(g.method)}` : "not enough data yet") +
-    stat(`Until ${h.threshold_pct} % disk`, h.days_to_threshold == null ? "—" : h.days_to_threshold === 0 ? '<span class="bad">reached</span>' : `≈ ${h.days_to_threshold.toLocaleString("en-GB")} days`,
-      '<span class="tag der">DERIVED</span> at this growth, if nothing else fills the disk; then old data is archived and deleted');
+    stat(`Until the limit of ${gb(h.max_db_bytes)}`, h.days_to_limit == null ? "—" : h.days_to_limit === 0 ? '<span class="bad">reached</span>' : `≈ ${h.days_to_limit.toLocaleString("en-GB")} days`,
+      '<span class="tag der">DERIVED</span> at this growth; then old data is archived and deleted');
   $("#sizechart").innerHTML = h.samples.length >= 2
     ? svgChart(h.samples.map(s => ({x: s.sampled_at, y: s.db_bytes, tip: `${fmtTime(s.sampled_at)}: ${mb(s.db_bytes)} · ${s.raw_rows} messages`})), {kind: "line", fmtY: mb, fmtX: x => fmtTime(x).slice(0, 10)})
     : `<p class="muted">Collecting: one sample at start-up and every 6 hours (${h.samples.length} so far).</p>`;
@@ -331,7 +352,7 @@ let week = null;
 function renderWeek() {
   $("#weekrows").innerHTML = DAYS.map((d, i) => {
     const on = week.cycle[i] !== "none", hh = String(week.h[i]).padStart(2, "0"), mm = String(week.m[i]).padStart(2, "0");
-    return `<tr><td>${d}</td><td><input type="checkbox" data-day="${i}" ${on ? "checked" : ""} aria-label="${d} on"></td><td><input type="time" data-time="${i}" value="${hh}:${mm}" aria-label="${d} time"></td></tr>`;
+    return `<tr><td>${d}</td><td><input type="checkbox" data-day="${i}" ${on ? "checked" : ""} aria-label="${d} on"></td><td><input type="time" data-time="${i}" value="${esc(hh)}:${esc(mm)}" aria-label="${d} time"></td></tr>`;
   }).join("");
   $("#week").value = JSON.stringify(week, null, 2);
 }
@@ -339,6 +360,7 @@ $("#weekrows").addEventListener("change", e => {
   if (!week) return;
   const day = e.target.dataset.day, t = e.target.dataset.time;
   if (day !== undefined) week.cycle[day] = e.target.checked ? "start" : "none";
+  if (t !== undefined && !e.target.value) return renderWeek();  // a cleared time would be written as null: put the old one back
   if (t !== undefined) { const [h, m] = e.target.value.split(":").map(Number); week.h[t] = h; week.m[t] = m; }
   $("#week").value = JSON.stringify(week, null, 2);
 });
@@ -359,8 +381,8 @@ const LOADERS = {dash: [loadRobot, loadCommands, loadLatest], traj: [loadMap], r
 async function refresh() {
   try {
     const s = await api("/api/status");
-    $("#dot").className = "dot " + (s.connected ? "on" : "off");
-    $("#status").textContent = s.connected ? `connected · ${s.ip}` : `disconnected · ${s.ip || "not configured"}`;
+    $("#dot").className = "dot " + (s.connected && !s.problems.length ? "on" : "off");
+    $("#status").textContent = (s.connected ? `connected · ${s.ip}` : `disconnected · ${s.ip || "not configured"}`) + s.problems.map(p => ` · ⚠ ${p}`).join("");
     await Promise.all(LOADERS[active].map(f => f()));
     if (active !== "dash") api("/api/state").then(st => { $("#lastmsg").textContent = "Last message: " + ago(st.last_message_at); });
   } catch (e) { $("#status").textContent = String(e.message || e); $("#dot").className = "dot off"; }

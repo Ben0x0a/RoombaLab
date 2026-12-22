@@ -1,7 +1,7 @@
 """Reference parser: RAW -> PARSED -> NORMALISED observations / positions -> INTERPRETED labels.
 
 Used by: roombalab.robot (parse_and_store after every append_raw).
-Uses: roombalab.db.
+Uses: roombalab.db, roombalab.health.
 
 Same output as the 0.1 Node parser (paths, value types, labels); a parse failure never deletes the raw
 row, it is recorded in raw_messages.parse_status and parser_errors so it can be fixed and replayed.
@@ -12,7 +12,8 @@ import math
 import re
 from typing import Any
 
-from roombalab.db import ROBOT_STATE_PREFIX, db, now_iso
+from roombalab import health
+from roombalab.db import CACHE_TRANSPORT_NAME, ROBOT_STATE_PREFIX, db, now_iso, write_transaction
 
 # 0.3.0: interpretation labels translated to English (0.2.0 wrote French labels).
 PARSER_VERSION = "0.3.0"
@@ -95,37 +96,43 @@ def parse_and_store(raw_id: int, payload: Any) -> None:
     try:
         obj = json.loads(payload) if isinstance(payload, str) else payload
         now = now_iso()
-        db.execute("BEGIN")
-        db.execute(
-            "INSERT INTO parsed_messages(raw_message_id,parser_version,parsed_at,parsed_json) VALUES(?,?,?,?)",
-            (raw_id, PARSER_VERSION, now, json.dumps(obj, separators=(",", ":"), ensure_ascii=False)),
-        )
-        obs = [(raw_id, now, p, json.dumps(v, ensure_ascii=False), value_type(v), interpret(p, v)) for p, v in flatten(obj)]
-        db.executemany(
-            "INSERT INTO observations(raw_message_id,observed_at,path,value_json,value_type,interpretation) VALUES(?,?,?,?,?,?)",
-            obs,
-        )
-        db.executemany(
-            """INSERT INTO latest_observations(raw_message_id,observed_at,path,value_json,value_type,interpretation)
-               VALUES(?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET raw_message_id=excluded.raw_message_id,
-               observed_at=excluded.observed_at, value_json=excluded.value_json, value_type=excluded.value_type,
-               interpretation=excluded.interpretation""",
-            [o for o in obs if o[2].startswith(ROBOT_STATE_PREFIX)],
-        )
-        pose = find_pose(obj)
-        if pose:
-            db.execute(
-                "INSERT INTO positions(raw_message_id,observed_at,x,y,theta,x_path,y_path,theta_path) VALUES(?,?,?,?,?,?,?,?)",
-                (raw_id, now, pose["x"], pose["y"], pose["theta"], pose["xp"], pose["yp"], pose["tp"]),
-            )
-        db.execute("UPDATE raw_messages SET parse_status='ok' WHERE id=?", (raw_id,))
-        db.execute("COMMIT")
+        with write_transaction(db):
+            _store(raw_id, obj, now)
     except Exception as e:
-        if db.in_transaction:
-            db.execute("ROLLBACK")
         error = f"{type(e).__name__}: {e}"
         db.execute("UPDATE raw_messages SET parse_status='error', parse_error=? WHERE id=?", (error, raw_id))
+        record_error(raw_id, "parse", error)
+
+
+def record_error(raw_id: int | None, stage: str, error: str) -> None:
+    health.note_parse_failure()
+    db.execute("INSERT INTO parser_errors(raw_message_id,occurred_at,stage,error) VALUES(?,?,?,?)", (raw_id, now_iso(), stage, error))
+
+
+def _store(raw_id: int, obj: Any, now: str) -> None:
+    db.execute(
+        "INSERT INTO parsed_messages(raw_message_id,parser_version,parsed_at,parsed_json) VALUES(?,?,?,?)",
+        (raw_id, PARSER_VERSION, now, json.dumps(obj, separators=(",", ":"), ensure_ascii=False)),
+    )
+    obs = [(raw_id, now, p, json.dumps(v, ensure_ascii=False), value_type(v), interpret(p, v)) for p, v in flatten(obj)]
+    db.executemany(
+        "INSERT INTO observations(raw_message_id,observed_at,path,value_json,value_type,interpretation) VALUES(?,?,?,?,?,?)",
+        obs,
+    )
+    db.executemany(
+        """INSERT INTO latest_observations(raw_message_id,observed_at,path,value_json,value_type,interpretation)
+           VALUES(?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET raw_message_id=excluded.raw_message_id,
+           observed_at=excluded.observed_at, value_json=excluded.value_json, value_type=excluded.value_type,
+           interpretation=excluded.interpretation""",
+        [o for o in obs if o[2].startswith(ROBOT_STATE_PREFIX)],
+    )
+    # roombapy's accumulated state repeats the LAST pose: stored as a position, it would add a point the robot never
+    # sent at that time.
+    transport = db.execute("SELECT transport FROM raw_messages WHERE id=?", (raw_id,)).fetchone()["transport"]
+    pose = None if transport == CACHE_TRANSPORT_NAME else find_pose(obj)
+    if pose:
         db.execute(
-            "INSERT INTO parser_errors(raw_message_id,occurred_at,stage,error) VALUES(?,?,?,?)",
-            (raw_id, now_iso(), "parse", error),
+            "INSERT INTO positions(raw_message_id,observed_at,x,y,theta,x_path,y_path,theta_path) VALUES(?,?,?,?,?,?,?,?)",
+            (raw_id, now, pose["x"], pose["y"], pose["theta"], pose["xp"], pose["yp"], pose["tp"]),
         )
+    db.execute("UPDATE raw_messages SET parse_status='ok' WHERE id=?", (raw_id,))

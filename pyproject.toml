@@ -1,7 +1,7 @@
 [project]
 name = "roombalab"
 license = "MIT"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local Roomba 960 forensic telemetry lab"
 requires-python = ">=3.12,<3.13"
 dependencies = [

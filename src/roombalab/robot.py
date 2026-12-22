@@ -1,7 +1,7 @@
 """Single connection manager to the Roomba (roombapy, local MQTT/TLS).
 
 Used by: roombalab.server.
-Uses: roombapy (pinned ==2.0.2, see RawCaptureClient), roombalab.config, roombalab.db, roombalab.parser.
+Uses: roombapy (pinned ==2.0.2, see RawCaptureClient), roombalab.config, .db, .health, .parser.
 
 Firmware 2.x/3.x accepts one local client only, so every module goes through this file.
 """
@@ -12,21 +12,34 @@ import logging
 
 from roombapy import RoombaAuthError, RoombaClient
 
-from roombalab import config
-from roombalab.db import append_raw, db, now_iso
-from roombalab.parser import parse_and_store
+from roombalab import config, health
+from roombalab.db import CACHE_TRANSPORT_NAME, append_raw, db, now_iso
+from roombalab.health import CollectorState
+from roombalab.parser import parse_and_store, record_error
 
 _LOG = logging.getLogger(__name__)
 
 # Commands exposed by the web UI; the value is the command string sent to the robot.
 COMMANDS = {"clean": "clean", "pause": "pause", "resume": "resume", "stop": "stop", "dock": "dock"}
-CACHE_TRANSPORT_NAME = "roombapy-cache"
 
 
-def record(operation: str, payload, transport: str = "mqtt/tls") -> int:
-    raw_id = append_raw("roomba", operation, payload, transport)
+def record(operation: str, payload, transport: str = "mqtt/tls", source: str = "roomba") -> int:
+    raw_id = append_raw(source, operation, payload, transport)
     parse_and_store(raw_id, payload)
     return raw_id
+
+
+def record_event(operation: str, payload: dict, source: str = "roomba") -> None:
+    """Journal an event of the lab itself (connection, start, stop). Never raises.
+
+    WHY: the event is less important than what it describes. A database locked or full for a moment must not end the
+    connection loop, which would stop the recording for good.
+    """
+    try:
+        record(operation, payload, "local", source)
+    except Exception:
+        health.note_write_failure()
+        _LOG.exception(f"Could not journal the event {operation}")
 
 
 class RawCaptureClient(RoombaClient):
@@ -40,32 +53,51 @@ class RawCaptureClient(RoombaClient):
     """
 
     def _handle_message(self, topic: str, raw_payload: bytes) -> None:
+        raw_id = None
         try:
             # A non-UTF-8 payload is kept with its bytes escaped (\xNN) and then fails parsing visibly.
-            record(f"mqtt:{topic}", raw_payload.decode("utf-8", errors="backslashreplace"))
+            raw_id = record(f"mqtt:{topic}", raw_payload.decode("utf-8", errors="backslashreplace"))
+            health.note_robot_message()
         except Exception:
             # Losing raw data must be loud, but must not kill roombapy's read loop (that would drop the session).
+            health.note_write_failure()
             _LOG.exception(f"Could not journal MQTT payload on {topic}")
-        super()._handle_message(topic, raw_payload)
+        try:
+            super()._handle_message(topic, raw_payload)
+        except Exception as e:
+            # Valid JSON of an unexpected shape. roombapy would treat the error as a lost connection, and the messages
+            # waiting behind this one would never be read.
+            _LOG.exception(f"roombapy could not process a message on {topic}")
+            self._record_roombapy_error(raw_id, e)
+
+    @staticmethod
+    def _record_roombapy_error(raw_id: int | None, error: Exception) -> None:
+        try:
+            record_error(raw_id, "roombapy", f"{type(error).__name__}: {error}")
+        except Exception:
+            health.note_write_failure()
+            _LOG.exception("Could not record a roombapy error")
 
 
 # Guard against a roombapy upgrade renaming the hook: without it the override is silently never called.
 assert hasattr(RoombaClient, "_handle_message"), "roombapy no longer has _handle_message; raw capture would be lost"
 
 robot: RawCaptureClient | None = None
+_rejected = False  # the FIRST connection was refused; later refusals are in robot.auth_error
 
 
 def _on_connection_state(state: str, error: str | None) -> None:
     payload = {"event": state, "ip": config.ROOMBA_IP} if error is None else {"event": state, "error": error}
-    record("connection", payload, "local")
+    record_event("connection", payload)
 
 
 async def run() -> None:
     """Keep trying to open the first session; after that roombapy reconnects on its own with backoff.
 
-    Stops for good on RoombaAuthError: a wrong BLID/password does not become right by retrying.
+    Stops for good on RoombaAuthError: a wrong BLID/password does not become right by retrying. roombapy does the same
+    when a later reconnection is rejected. collector_state() then says so, and the health check fails.
     """
-    global robot
+    global robot, _rejected
     if not config.robot_configured():
         _LOG.warning("Roomba credentials not set in .env; collector idle")
         return
@@ -76,11 +108,12 @@ async def run() -> None:
             await robot.connect()
             return
         except RoombaAuthError as e:
-            record("connection_error", {"error": f"auth: {e}"}, "local")
+            record_event("connection_error", {"error": f"auth: {e}"})
             _LOG.error(f"Roomba rejected the credentials: {e}")
+            _rejected = True
             return
         except Exception as e:
-            record("connection_error", {"error": str(e)}, "local")
+            record_event("connection_error", {"error": str(e)})
             _LOG.warning(f"Roomba unreachable ({e}); retrying in {config.RECONNECT_SECONDS:.0f}s")
             await asyncio.sleep(config.RECONNECT_SECONDS)
 
@@ -88,6 +121,16 @@ async def run() -> None:
 async def stop() -> None:
     if robot is not None:
         await robot.disconnect()
+
+
+def collector_state() -> CollectorState:
+    if not config.robot_configured():
+        return CollectorState.NOT_CONFIGURED
+    if _rejected or (robot is not None and robot.auth_error is not None):
+        return CollectorState.REJECTED
+    if robot is None:
+        return CollectorState.CONNECTING
+    return CollectorState.CONNECTED if robot.connected else CollectorState.DISCONNECTED
 
 
 def status() -> dict:

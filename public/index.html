@@ -65,7 +65,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
  .ctrl{grid-template-columns:1fr 1fr}.ctrl button.b{min-height:52px}}
 </style></head><body>
 <header>
- <div class="top"><span class="brand">RoombaLab <small>0.2</small></span>
+ <div class="top"><span class="brand">RoombaLab <small>0.3</small></span>
   <span class="pill"><span class="dot" id="dot"></span><span id="status">…</span></span>
   <span class="muted" id="lastmsg" style="font-size:13px"></span></div>
  <nav id="tabs">
@@ -113,7 +113,8 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
   <div id="storage" class="muted" style="font-size:13px;margin-bottom:10px"></div>
   <div id="verifyres"></div>
   <div class="row btns"><button class="b primary" id="verify">Verify integrity</button><button class="b" id="export">Export JSONL</button>
-   <button class="b" id="dbdl">Download database</button><button class="b" id="dbsnap">Copy database to data/snapshots</button><button class="b" id="retain">Check disk space now</button></div>
+   <button class="b" id="dbdl">Download database</button><button class="b" id="dbsnap">Copy database to data/snapshots</button><button class="b" id="retain">Check the size now</button>
+   <label class="chk"><input type="checkbox" id="verifyarch"> Verify archives too</label></div>
   <div class="row"><select id="rawop"><option value="">All operations</option><option value="shadow">Shadow (robot state)</option><option value="wifistat">wifistat (signal, and pose during runs)</option>
    <option value="connection">Connection</option><option value="cache:">roombapy cache</option></select>
    <label class="chk"><input type="checkbox" id="rawerr"> Parse errors only</label><span class="muted" id="counts"></span></div>

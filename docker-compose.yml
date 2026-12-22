@@ -1,19 +1,24 @@
+# Runs RoombaLab on one computer. Used by: docker compose. Uses: Dockerfile, .env (copied from .env.example).
 services:
   roombalab:
     build: .
     container_name: roombalab
     restart: unless-stopped
+    # On one address only: Docker's published ports go around the firewall of a Linux server.
     ports:
-      - "${HOST_PORT:-8080}:8080"
+      - "${HOST_ADDRESS:-127.0.0.1}:${HOST_PORT:-8080}:8080"
     env_file: .env
+    security_opt:
+      - no-new-privileges:true
     # Fixed layout (overrides .env): server port inside the container (the right side of "ports"),
     # live DB on a Docker volume opened by this container only,
-    # Mac-readable copy in ./data/snapshots (shared folder).
+    # readable copy in ./data/snapshots (shared folder).
     environment:
       PORT: "8080"
       DB_PATH: /db/roombalab.sqlite
       SNAPSHOT_DIR: /data/snapshots
       ARCHIVE_DIR: /data/archive
+      ANCHOR_FILE: /data/roombalab-chain-anchors.jsonl
     volumes:
       - db:/db
       - ./data:/data
