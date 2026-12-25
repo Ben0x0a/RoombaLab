@@ -15,6 +15,7 @@ import base64
 import binascii
 import hmac
 import ipaddress
+import logging
 from urllib.parse import urlsplit
 
 from starlette.datastructures import MutableHeaders
@@ -23,6 +24,7 @@ from starlette.responses import JSONResponse
 
 from roombalab import config
 
+_LOG = logging.getLogger(__name__)
 HEALTH_PATH = "/api/health"  # no login: read by the container's health check and by outside monitors; holds no robot data
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 RESPONSE_HEADERS = {
@@ -71,8 +73,15 @@ def _same_site(request: Request) -> bool:
 def _refusal(request: Request) -> JSONResponse | None:
     if not _host_allowed(request.headers.get("host", "")):
         return JSONResponse({"error": "unknown host name: use the IP address, or add the name to ALLOWED_HOSTS"}, 400)
-    if config.WEB_PASSWORD and request.url.path != HEALTH_PATH and not _logged_in(request.headers.get("authorization", "")):
-        return JSONResponse({"error": "login required"}, 401, headers={"WWW-Authenticate": 'Basic realm="RoombaLab", charset="UTF-8"'})
+    authorization = request.headers.get("authorization", "")
+    if config.WEB_PASSWORD and request.url.path != HEALTH_PATH and not _logged_in(authorization):
+        error = "login required"
+        if authorization:
+            # The browser only opens its login window again, without a reason: the log and the page behind it give one.
+            # Never the user that was typed: people type their password in the wrong field.
+            error = "wrong user or password"
+            _LOG.warning("Login refused: wrong user or password")
+        return JSONResponse({"error": error}, 401, headers={"WWW-Authenticate": 'Basic realm="RoombaLab", charset="UTF-8"'})
     if request.method not in SAFE_METHODS:
         if not _same_site(request):
             return JSONResponse({"error": "request sent from another site"}, 403)

@@ -66,6 +66,14 @@ def test_the_password_protects_everything_but_the_health_check(roomba, api, monk
     assert api.get("/api/status", auth=(config.WEB_USER.encode(), "test-only-pässword".encode())).status_code == 200
 
 
+def test_a_refused_login_is_explained_without_showing_what_was_typed(api, monkeypatch, caplog):
+    monkeypatch.setattr(config, "WEB_PASSWORD", "test-only-password")
+    assert api.get("/").json() == {"error": "login required"} and not caplog.records  # nothing typed yet: not a refusal
+    r = api.get("/", auth=("typed-user", "typed-password"))
+    assert (r.status_code, r.json()) == (401, {"error": "wrong user or password"})
+    assert "Login refused" in caplog.text and "typed" not in caplog.text
+
+
 def test_the_api_is_not_described_and_scripts_from_elsewhere_are_blocked(api):
     assert [api.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json")] == [404, 404, 404]
     headers = api.get("/api/status").headers

@@ -263,7 +263,7 @@ The database volume is kept.
 | Log: `rejected the credentials` | Wrong or outdated BLID/password: redo step 6, edit `.env`, then `docker compose up -d`. |
 | Log: `Roomba unreachable … timed out` | Mac or robot not on the UniFi network, wrong IP, or client isolation on (step 4). Test with `nc` (step 5). |
 | Connected, then drops when the phone app opens | The robot accepts one local client at a time; close the iRobot app. |
-| The page asks for a login that is refused | User `roombalab` (or `WEB_USER`), password `WEB_PASSWORD` of `.env`; apply changes with `docker compose up -d`. |
+| The login window comes back; log: `Login refused` | User `roombalab` (or `WEB_USER`), password `WEB_PASSWORD` of `.env`, without the quotes around it. In `.env` the quotes must be straight (`'`): curly ones (`‘ ’`) become part of the password; apply changes with `docker compose up -d`. |
 | `unknown host name` | The page was opened by a name: use the IP address, or add the name to `ALLOWED_HOSTS`. |
 | The container is `unhealthy` | The header of the page, or `curl http://localhost:8080/api/health`, gives the reason. |
 | Log: `No database at …` | The data is missing. See whether its disk or folder is there; do not delete anything. |
