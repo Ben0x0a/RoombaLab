@@ -363,7 +363,7 @@ name = "run-notifier"
 version = "0.1.0"
 source = { path = "vendor/run_notifier-0.1.0-py3-none-any.whl" }
 wheels = [
-    { filename = "run_notifier-0.1.0-py3-none-any.whl", hash = "sha256:26c8ec53a1b48df934c06fa6568344444bf21ffb8dc8d872d10970dee00a3799" },
+    { filename = "run_notifier-0.1.0-py3-none-any.whl", hash = "sha256:e7ebb5e40149667e7582b86a250d723f7bed457aed55c87f1bb1a81517ad850a" },
 ]
 
 [[package]]
