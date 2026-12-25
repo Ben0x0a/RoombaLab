@@ -1,7 +1,7 @@
 """HTTP API and static web UI (public/). Keeps the 0.1 routes and adds state, verify, health, holds and counts.
 
 Used by: Dockerfile (python -m roombalab.server; health check on /api/health).
-Uses: fastapi, uvicorn, roombalab.config, .db, .health, .holds, .integrity, .labels, .retention, .robot, .runs, .security, .snapshot.
+Uses: fastapi, uvicorn, roombalab.config, .db, .health, .holds, .integrity, .labels, .notify, .retention, .robot, .runs, .security, .snapshot.
 
 Two kinds of endpoints, on purpose:
 - `async def`: talks to the robot or writes to the log. Runs on the event loop, which owns the collector's database
@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
-from roombalab import config, health, holds, integrity, labels, retention, robot, runs
+from roombalab import config, health, holds, integrity, labels, notify, retention, robot, runs
 from roombalab.db import CACHE_TRANSPORT_NAME, OWN_SOURCE_NAME, now_iso, read_connection, rows
 from roombalab.health import CollectorState
 from roombalab.parser import PARSER_VERSION
@@ -78,6 +78,7 @@ async def lifespan(_app: FastAPI):
         collector,
         asyncio.create_task(every(config.RETENTION_CHECK_HOURS, retention.check_and_prune, "Retention check")),
         asyncio.create_task(every(config.SNAPSHOT_HOURS, take_snapshot, "Database snapshot")),
+        asyncio.create_task(notify.watch(_collector_state)),
     ]
     yield
     for task in tasks:
@@ -85,6 +86,8 @@ async def lifespan(_app: FastAPI):
     await robot.stop()
     # Tells "the robot was silent" from "nobody was listening" when the log is read later.
     robot.record_event("collector:stop", {}, OWN_SOURCE_NAME)
+    if _collector_ended:
+        await notify.tell_end()
 
 
 # No /docs, /redoc or /openapi.json: they would describe the API to anyone who can open the page.

@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [[package]]
@@ -292,6 +292,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "roombapy" },
+    { name = "run-notifier" },
     { name = "uvicorn" },
 ]
 
@@ -305,6 +306,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162,<0.163" },
     { name = "roombapy", specifier = "==2.0.2" },
+    { name = "run-notifier", path = "vendor/run_notifier-0.1.0-py3-none-any.whl" },
     { name = "uvicorn", specifier = ">=0.54,<0.55" },
 ]
 
@@ -327,6 +329,14 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/44/c2/df442a013955b1fc7ff5f3bd82d9eeb2880053b1c7b6980631c58acfca53/roombapy-2.0.2.tar.gz", hash = "sha256:72bab30da33e43e2256b6d56adb384d9e2c359d87ac906b91da972da2cbb19b2", size = 86658, upload-time = "2026-09-07T21:43:57.613Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fd/85/afeee91b8db7d549d9353375eb50feda2f15871920110dca4d38a31b153d/roombapy-2.0.2-py3-none-any.whl", hash = "sha256:33f15f3258035291f99d512c1950b8d9e4834e62b69c3d15a7aafe7c48e6fefa", size = 91114, upload-time = "2026-09-07T21:43:56.55Z" },
+]
+
+[[package]]
+name = "run-notifier"
+version = "0.1.0"
+source = { path = "vendor/run_notifier-0.1.0-py3-none-any.whl" }
+wheels = [
+    { filename = "run_notifier-0.1.0-py3-none-any.whl", hash = "sha256:530fac4f9b7d0d7c3355f96648cb5d8f66169cac3686cb70938f117f458970be" },
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 Used by: roombalab.db (DB_PATH, DB_LOCK_WAIT_SECONDS, REQUIRE_EXISTING_DATABASE, SNAPSHOT_DIR, ARCHIVE_DIR),
 roombalab.anchors (ANCHOR_FILE), roombalab.robot (ROOMBA_*, CALL_TIMEOUT_SECONDS, RECONNECT_SECONDS),
 roombalab.server (PORT, PUBLIC_DIR, WEB_PASSWORD, *_HOURS), roombalab.security (WEB_*, ALLOWED_HOSTS),
-roombalab.health (HEALTH_*), roombalab.snapshot (SNAPSHOT_DIR), roombalab.runs (RUN_SILENCE_SECONDS),
+roombalab.health (HEALTH_*), roombalab.notify (NOTIFY_*, ROOMBA_BLID), roombalab.snapshot (SNAPSHOT_DIR), roombalab.runs (RUN_SILENCE_SECONDS),
 roombalab.retention (MAX_DB_BYTES, DISK_THRESHOLD_PCT, RETENTION_MIN_DAYS, ARCHIVE_DIR, WATCHED_DISKS).
 Uses: nothing inside the package.
 """
@@ -65,6 +65,11 @@ ANCHOR_FILE = Path(os.environ.get("ANCHOR_FILE", ARCHIVE_DIR.parent / "roombalab
 # stored within the last HEALTH_FAILURE_HOURS.
 HEALTH_SILENCE_MINUTES = max(1.0, float(os.environ.get("HEALTH_SILENCE_MINUTES", "30")))
 HEALTH_FAILURE_HOURS = max(0.1, float(os.environ.get("HEALTH_FAILURE_HOURS", "6")))
+
+# Messages when the lab stops recording (roombalab.notify): how often its health is reported, and the folder of the
+# reports, unless RUN_NOTIFIER_HOME gives the folder of the machine's notifier.
+NOTIFY_MINUTES = max(1.0, float(os.environ.get("NOTIFY_MINUTES", "10")))
+NOTIFY_HOME = SNAPSHOT_DIR.parent / "notify"
 
 # A silence longer than this inside a run marks the run as interrupted (roombalab.runs). During a run the 960 sends
 # its pose about once per second, and its Wi-Fi signal every few seconds even when it is paused.

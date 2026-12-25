@@ -14,6 +14,7 @@ os.environ.update(DB_PATH=str(TMP / "test.sqlite"), ROOMBA_IP="192.0.2.1", ROOMB
                   ROOMBA_PASSWORD="pw-secret", CALL_TIMEOUT_SECONDS="1", PUBLIC_DIR=str(TMP), WEB_PASSWORD="", ALLOWED_HOSTS="",
                   SNAPSHOT_DIR=str(TMP / "snapshots"), ARCHIVE_DIR=str(TMP / "archive"), REQUIRE_EXISTING_DATABASE="")
 os.environ.pop("ANCHOR_FILE", None)
+os.environ["RUN_NOTIFIER_MODE"] = "off"  # never a message from a test, whatever the environment of the developer
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

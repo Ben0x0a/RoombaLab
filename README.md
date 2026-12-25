@@ -7,7 +7,7 @@ RAW → PARSED → NORMALISED → INTERPRETED in a web interface that also contr
 - Local only: talks to the robot over its local MQTT/TLS interface, no cloud.
 - Phone-friendly control panel (clean, pause, resume, stop, dock) and weekly schedule.
 - Raw data log with integrity verification, transformation view, diagnostics.
-- Health check that fails when the lab stops recording, not only when the page is down.
+- Health check that fails when the lab stops recording, not only when the page is down, and an optional message.
 - Trajectory: live view or any recorded cleaning run, with heading (θ), a θ = 0° compass, 30° display
   rotation, and a per-run CSV export.
 - One-click download of a consistent copy of the database, plus a daily copy in `data/snapshots`.
@@ -50,6 +50,8 @@ Then open <http://localhost:8080>.
 | `RETENTION_CHECK_HOURS` | Interval between size checks (default 6) |
 | `DISK_THRESHOLD_PCT` | Disk usage shown as a warning; deletes nothing (default 75) |
 | `HEALTH_SILENCE_MINUTES`, `HEALTH_FAILURE_HOURS` | When the health check fails (defaults 30 and 6) |
+| `RUN_NOTIFIER_MODE`, `NOTIFY_MINUTES` | Who tells when the lab stops recording: `own`, `shared` or `off` (default), and how often it looks (default 10) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERTS_CHAT_ID` | `own` only: the bot (secret) and the chat it writes to |
 
 ## Data model
 
@@ -89,6 +91,7 @@ version and `tests/test_capture.py` fails if capture stops working.
 `GET /api/health` answers 200 while the lab records and 503 otherwise, with the reasons: credentials missing or
 rejected, no robot message for `HEALTH_SILENCE_MINUTES`, a message that could not be stored, a failed copy or clean-up.
 It needs no login and contains no robot data. Docker reads it every minute (`docker ps` shows `healthy`).
+RoombaLab can also send a message when one of these problems appears or is over: installation guide, section 12.
 
 ## Tests
 

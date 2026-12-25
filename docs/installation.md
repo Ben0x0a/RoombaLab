@@ -85,11 +85,11 @@ In the UniFi Network application (menu names vary between versions):
    pairing can help.
    - Error **WR030C** means the app could not reach the robot: check it is docked and charging.
 4. In UniFi → Client Devices, find the robot (hostname starting with `roomba-` or `iRobot-`) and give it
-   a **Fixed IP**, e.g. `192.168.1.96`.
+   a **Fixed IP**, e.g. `192.168.1.50`.
 
 Check, from the Mac (replace the address):
 ```bash
-nc -z -G 5 192.168.1.96 8883 && echo "robot reachable"
+nc -z -G 5 192.168.1.50 8883 && echo "robot reachable"
 ```
 
 ## 6. Get the robot's BLID and password
@@ -106,7 +106,7 @@ It prints each robot on the account with its BLID and password.
 
 **Local method** (robot docked, iRobot app closed on every phone; follow the prompt to press HOME):
 ```bash
-docker run --rm -it python:3.12-slim sh -c 'pip install -q "roombapy[cli]==2.0.2" && roombapy discover 192.168.1.96'
+docker run --rm -it python:3.12-slim sh -c 'pip install -q "roombapy[cli]==2.0.2" && roombapy discover 192.168.1.50'
 ```
 
 If you re-pair the robot later, fetch the credentials again: the old ones may be rejected.
@@ -139,7 +139,7 @@ The first build downloads Python and the dependencies (a few minutes). Then:
 ```bash
 docker compose logs -f
 ```
-Wait for `Connected to Roomba 192.168.1.96`, then press `Ctrl+C` (the lab keeps running).
+Wait for `Connected to Roomba 192.168.1.50`, then press `Ctrl+C` (the lab keeps running).
 
 Check:
 - open <http://localhost:8080>: the header shows a green **connected** dot;
@@ -205,7 +205,36 @@ deleted, oldest Wi-Fi signal messages first. Growth is about 20 MB a day, so the
 - **Archives** stay on the disk and are not counted in `MAX_DB_GB`: the **Raw data** tab shows their size.
 - **The database file does not shrink** after a clean-up: the freed space inside it is reused for new messages.
 
-## 12. Update
+## 12. Be told when the lab stops recording
+
+Optional. RoombaLab can send a message to Telegram when a problem appears (robot silent, login refused, message not
+stored, copy failed, recording ended), once a day while it lasts, and when it is over.
+
+1. In Telegram, open a chat with **@BotFather**, send `/newbot` and follow it. It gives a **token**: a password, keep it
+   secret.
+2. Open the new bot and send it any message: a bot can only write to somebody who wrote to it first.
+3. In `.env`:
+   ```bash
+   RUN_NOTIFIER_MODE=own
+   TELEGRAM_BOT_TOKEN=<the token>
+   ```
+4. Apply, then ask for the number of your chat. This command fails on purpose and lists the chats that wrote to the bot:
+   ```bash
+   docker compose up -d
+   ```
+   ```bash
+   docker compose exec roombalab /app/.venv/bin/python -m roombalab.notify
+   ```
+5. Put the number in `.env` (`TELEGRAM_ALERTS_CHAT_ID=<number>`), then run the two commands of step 4 again: a test
+   message arrives.
+
+RoombaLab looks at its own health every `NOTIFY_MINUTES`. It cannot tell that the computer is off: for that, put in
+`HEARTBEAT_URL` the address of an outside service that alerts when it is no longer called.
+
+**On a computer that already has a shared notifier** (`run-notifier`): set `RUN_NOTIFIER_MODE=shared`, mount the folder
+of that notifier in the container, and give its path there in `RUN_NOTIFIER_HOME`. No Telegram value is needed.
+
+## 13. Update
 
 ```bash
 cd ~/Lab/RoombaLab
@@ -225,7 +254,7 @@ The database volume is kept.
 - the database is converted at the first start (one column added). Take a copy of `data/snapshots/` first: 0.2 reports
   the messages written by 0.3 as a break in the chain.
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
@@ -243,7 +272,7 @@ The database volume is kept.
 
 Logs: `docker compose logs --tail 100`.
 
-## 14. Remove
+## 15. Remove
 
 ```bash
 docker compose down
