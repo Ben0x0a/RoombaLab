@@ -28,8 +28,24 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
-from roombalab import config, health, holds, integrity, labels, notify, retention, robot, runs
-from roombalab.db import CACHE_TRANSPORT_NAME, OWN_SOURCE_NAME, now_iso, read_connection, rows
+from roombalab import (
+    config,
+    health,
+    holds,
+    integrity,
+    labels,
+    notify,
+    retention,
+    robot,
+    runs,
+)
+from roombalab.db import (
+    CACHE_TRANSPORT_NAME,
+    OWN_SOURCE_NAME,
+    now_iso,
+    read_connection,
+    rows,
+)
 from roombalab.health import CollectorState
 from roombalab.parser import PARSER_VERSION
 from roombalab.security import HEALTH_PATH, AccessControl
@@ -133,7 +149,7 @@ async def get_health():
 
 @app.get("/api/status")
 async def status():
-    return {**robot.status(), "problems": health.report(_collector_state())["problems"]}
+    return {**robot.status(), "version": version("roombalab"), "problems": health.report(_collector_state())["problems"]}
 
 
 @app.get("/api/state")

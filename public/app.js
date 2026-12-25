@@ -24,7 +24,11 @@ let active = "dash";
 document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(name) {
   active = name;
-  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
+  document.querySelectorAll("[data-tab]").forEach(x => {
+    x.classList.toggle("on", x.dataset.tab === name);
+    // the class alone says nothing to a screen reader
+    if (x.dataset.tab === name) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".panel").forEach(x => x.classList.toggle("on", x.id === name));
   refresh();
 }
@@ -264,7 +268,7 @@ let sizeLoadedAt = 0;
 function loadSizeIfStale() { return Date.now() - sizeLoadedAt > 300000 ? loadSize() : Promise.resolve(); }
 $("#sizerefresh").onclick = () => loadSize();
 // Single-series SVG chart; one axis; each mark carries its value in a tooltip (<title>).
-function svgChart(points, {kind, fmtY, fmtX}) {
+function svgChart(points, {kind, fmtY, fmtX, label}) {
   const W = 600, H = 200, L = 82, R = 12, T = 12, B = 32, iw = W - L - R, ih = H - T - B;
   const max = Math.max(...points.map(p => p.y), 1), sy = v => T + ih - (v / max) * ih;
   const grid = [0, 0.5, 1].map(f => `<line class="gl" x1="${L}" x2="${W - R}" y1="${sy(max * f)}" y2="${sy(max * f)}"/><text class="ax" x="${L - 6}" y="${sy(max * f) + 4}" text-anchor="end">${esc(fmtY(max * f))}</text>`).join("");
@@ -279,7 +283,7 @@ function svgChart(points, {kind, fmtY, fmtX}) {
     marks = `<polyline class="ln" points="${points.map((p, i) => `${sx(i)},${sy(p.y)}`).join(" ")}"/>` +
       points.map((p, i) => `<circle class="pt" cx="${sx(i)}" cy="${sy(p.y)}" r="5"><title>${esc(p.tip)}</title></circle>`).join("");
   }
-  return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${marks}${xl(0, "start")}${points.length > 1 ? xl(points.length - 1, "end") : ""}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}; the values are in the table view below">${grid}${marks}${xl(0, "start")}${points.length > 1 ? xl(points.length - 1, "end") : ""}</svg>`;
 }
 async function loadSize() {
   sizeLoadedAt = Date.now();
@@ -291,10 +295,10 @@ async function loadSize() {
     stat(`Until the limit of ${gb(h.max_db_bytes)}`, h.days_to_limit == null ? "—" : h.days_to_limit === 0 ? '<span class="bad">reached</span>' : `≈ ${h.days_to_limit.toLocaleString("en-GB")} days`,
       '<span class="tag der">DERIVED</span> at this growth; then old data is archived and deleted');
   $("#sizechart").innerHTML = h.samples.length >= 2
-    ? svgChart(h.samples.map(s => ({x: s.sampled_at, y: s.db_bytes, tip: `${fmtTime(s.sampled_at)}: ${mb(s.db_bytes)} · ${s.raw_rows} messages`})), {kind: "line", fmtY: mb, fmtX: x => fmtTime(x).slice(0, 10)})
+    ? svgChart(h.samples.map(s => ({x: s.sampled_at, y: s.db_bytes, tip: `${fmtTime(s.sampled_at)}: ${mb(s.db_bytes)} · ${s.raw_rows} messages`})), {label: "Database size over time", kind: "line", fmtY: mb, fmtX: x => fmtTime(x).slice(0, 10)})
     : `<p class="muted">Collecting: one sample at start-up and every 6 hours (${h.samples.length} so far).</p>`;
   $("#dailychart").innerHTML = h.daily.length
-    ? svgChart(h.daily.map(d => ({x: d.day, y: d.payload_bytes, tip: `${d.day}: ${mb(d.payload_bytes)} of raw payload · ${d.messages.toLocaleString("en-GB")} messages`})), {kind: "bar", fmtY: mb, fmtX: x => x})
+    ? svgChart(h.daily.map(d => ({x: d.day, y: d.payload_bytes, tip: `${d.day}: ${mb(d.payload_bytes)} of raw payload · ${d.messages.toLocaleString("en-GB")} messages`})), {label: "Raw data received per day", kind: "bar", fmtY: mb, fmtX: x => x})
     : '<p class="muted">No data yet.</p>';
   $("#sizetable").innerHTML = "<table><tr><th>Day (UTC)</th><th>Messages</th><th>Raw payload</th></tr>" +
     h.daily.slice().reverse().map(d => `<tr><td>${esc(d.day)}</td><td>${d.messages.toLocaleString("en-GB")}</td><td>${mb(d.payload_bytes)}</td></tr>`).join("") + "</table>" +
@@ -377,14 +381,17 @@ $("#sets").onclick = async () => {
 };
 
 // ---- refresh loop
+// Written only when it changed: a screen reader reads this place aloud each time it is written.
+const setStatus = text => { if ($("#status").textContent !== text) $("#status").textContent = text; };
 const LOADERS = {dash: [loadRobot, loadCommands, loadLatest], traj: [loadMap], raw: [loadRaw, loadSizeIfStale], diag: [loadDiag], transform: [], schedule: []};
 async function refresh() {
   try {
     const s = await api("/api/status");
     $("#dot").className = "dot " + (s.connected && !s.problems.length ? "on" : "off");
-    $("#status").textContent = (s.connected ? `connected · ${s.ip}` : `disconnected · ${s.ip || "not configured"}`) + s.problems.map(p => ` · ⚠ ${p}`).join("");
+    $("#version").textContent = s.version;
+    setStatus((s.connected ? `connected · ${s.ip}` : `disconnected · ${s.ip || "not configured"}`) + s.problems.map(p => ` · ⚠ ${p}`).join(""));
     await Promise.all(LOADERS[active].map(f => f()));
     if (active !== "dash") api("/api/state").then(st => { $("#lastmsg").textContent = "Last message: " + ago(st.last_message_at); });
-  } catch (e) { $("#status").textContent = String(e.message || e); $("#dot").className = "dot off"; }
+  } catch (e) { setStatus(String(e.message || e)); $("#dot").className = "dot off"; }
 }
 refresh(); setInterval(refresh, 10000);

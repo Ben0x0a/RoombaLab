@@ -5,7 +5,8 @@
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1c1f24;--muted:#646b75;--line:#dde1e6;--accent:#1f6feb;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;
  --ctrl:#fff4e5;--ctrl-line:#e8a33d;--code:#f0f2f4;--chip:#eef1f4;
- --head:#bc4c00}
+ --head:#bc4c00;
+ --btn:#1f6feb} /* behind white text: 4.6 to 1, in both themes (the accent of the dark one gives 3.1) */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1116;--card:#161b22;--ink:#e6edf3;--muted:#8d96a0;--line:#2d333b;
  --accent:#4493f8;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--ctrl:#2a2113;--ctrl-line:#9e6a03;--code:#0b0e13;--chip:#21262d;
  --head:#db6d28}}
@@ -31,7 +32,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .bar{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ok)}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 button.b{font:inherit;font-weight:600;padding:9px 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-button.b.primary{background:var(--accent);border-color:var(--accent);color:#fff}button.b:disabled{opacity:.5;cursor:default}
+button.b.primary{background:var(--btn);border-color:var(--btn);color:#fff}button.b:disabled{opacity:.5;cursor:default}
 .ctrl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:560px}
 .ctrl button.b{min-height:48px;padding:12px 6px;font-size:16px}.ctrl .wide{grid-column:1/-1;min-height:56px;font-size:18px}
 .ctrlstate{font-size:17px;font-weight:650;margin:2px 0 12px}.ctrlstate small{font-weight:500;color:var(--muted);font-size:13px}
@@ -65,11 +66,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
  .ctrl{grid-template-columns:1fr 1fr}.ctrl button.b{min-height:52px}}
 </style></head><body>
 <header>
- <div class="top"><span class="brand">RoombaLab <small>0.3</small></span>
-  <span class="pill"><span class="dot" id="dot"></span><span id="status">…</span></span>
+ <div class="top"><span class="brand">RoombaLab <small id="version"></small></span>
+  <span class="pill"><span class="dot" id="dot"></span><span id="status" role="status">…</span></span>
   <span class="muted" id="lastmsg" style="font-size:13px"></span></div>
  <nav id="tabs">
-  <button data-tab="dash" class="on">Robot</button><button data-tab="traj">Trajectory</button><button data-tab="raw">Raw data</button>
+  <button data-tab="dash" class="on" aria-current="page">Robot</button><button data-tab="traj">Trajectory</button><button data-tab="raw">Raw data</button>
   <button data-tab="transform">Transformation</button><button data-tab="diag">Diagnostics</button><button data-tab="schedule">Schedule</button>
  </nav>
 </header>
@@ -79,7 +80,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
   <div class="ctrlstate" id="ctrlstate">…</div>
   <div class="ctrl"><button class="b primary wide" data-cmd="clean">Clean</button><button class="b" data-cmd="pause">Pause</button>
    <button class="b" data-cmd="resume">Resume</button><button class="b" data-cmd="stop">Stop</button><button class="b" data-cmd="dock">Dock</button></div>
-  <div class="msg" id="cmdmsg"></div>
+  <div class="msg" id="cmdmsg" role="status"></div>
   <p class="sub" style="margin:8px 0 0">Every command is logged; “published” does not prove it was carried out — the state above confirms it.</p>
   <details><summary>Recent commands</summary><div class="scroll" id="cmdlog"></div></details></div>
  <div class="card"><h2 id="rname">Robot</h2><p class="sub">Latest values reported by the robot. Each value links to its raw message (#).</p>
@@ -99,7 +100,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
    <span class="muted" id="rotinfo" style="font-size:13px"></span></div>
   <div id="rundetails"></div>
   <div class="legend" id="trajlegend"></div>
-  <canvas id="map"></canvas><p class="muted" id="posinfo" style="font-size:13px"></p></div>
+  <canvas id="map" role="img" aria-label="Plot of the positions reported by the robot" aria-describedby="posinfo"></canvas><p class="muted" id="posinfo" style="font-size:13px"></p></div>
 </section>
 
 <section id="raw" class="panel">
@@ -111,11 +112,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
   <details><summary>Table view</summary><div class="scroll" id="sizetable"></div></details></div>
  <div class="card"><h2>Raw data log (append-only)</h2><p class="sub">Exact payload of every message, its SHA-256 and the hash chain. Click a number to see how it was transformed.</p>
   <div id="storage" class="muted" style="font-size:13px;margin-bottom:10px"></div>
-  <div id="verifyres"></div>
+  <div id="verifyres" role="status"></div>
   <div class="row btns"><button class="b primary" id="verify">Verify integrity</button><button class="b" id="export">Export JSONL</button>
    <button class="b" id="dbdl">Download database</button><button class="b" id="dbsnap">Copy database to data/snapshots</button><button class="b" id="retain">Check the size now</button>
    <label class="chk"><input type="checkbox" id="verifyarch"> Verify archives too</label></div>
-  <div class="row"><select id="rawop"><option value="">All operations</option><option value="shadow">Shadow (robot state)</option><option value="wifistat">wifistat (signal, and pose during runs)</option>
+  <div class="row"><select id="rawop" aria-label="Operation"><option value="">All operations</option><option value="shadow">Shadow (robot state)</option><option value="wifistat">wifistat (signal, and pose during runs)</option>
    <option value="connection">Connection</option><option value="cache:">roombapy cache</option></select>
    <label class="chk"><input type="checkbox" id="rawerr"> Parse errors only</label><span class="muted" id="counts"></span></div>
   <div class="scroll" id="rawtable"></div></div>
@@ -132,16 +133,16 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px
   A rising counter proves the counter rose, not that something is broken. Per-mission deltas are planned (dossier §10).</p>
   <div id="diagview"></div>
   <details><summary>Log the accumulated state (roombapy cache — not a new message from the robot)</summary>
-   <div class="row" style="margin-top:8px"><button class="b" id="snap">Log accumulated state</button></div><div id="snapres"></div></details></div>
+   <div class="row" style="margin-top:8px"><button class="b" id="snap">Log accumulated state</button></div><div id="snapres" role="status"></div></details></div>
 </section>
 
 <section id="schedule" class="panel">
  <div class="card"><h2>Weekly schedule</h2><p class="sub">Schedule reported by the robot (<code>cleanSchedule</code>). A configured schedule does not prove a clean took place (TP 8).
   Day order: index 0 = Sunday, inferred from dorita980's examples.</p>
   <div class="row btns"><button class="b" id="gets">Read reported schedule</button><button class="b primary" id="sets">Write to robot</button></div>
-  <div class="msg" id="schedmsg"></div>
+  <div class="msg" id="schedmsg" role="status"></div>
   <div class="scroll"><table class="week"><thead><tr><th>Day</th><th>On</th><th>Time</th></tr></thead><tbody id="weekrows"></tbody></table></div>
-  <details><summary>Native JSON sent to the robot</summary><textarea id="week"></textarea></details></div>
+  <details><summary>Native JSON sent to the robot</summary><textarea id="week" aria-label="Schedule as JSON, sent to the robot"></textarea></details></div>
 </section>
 </main>
 <script src="/app.js"></script></body></html>

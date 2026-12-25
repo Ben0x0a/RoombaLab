@@ -46,7 +46,7 @@ def test_a_problem_is_told_when_it_starts_and_when_it_is_over(sent):
     health.note_robot_message()
     notify.tell(CollectorState.CONNECTED)
     assert sent == []
-    for failures in range(3):  # "1 message(s)…", then 2, then 3: one problem
+    for _ in range(3):  # "1 message(s)…", then 2, then 3: one problem
         health.note_write_failure()
         notify.tell(CollectorState.CONNECTED)
     assert sent == [("new", "1 message(s) could not be stored since the start")]

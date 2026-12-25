@@ -1,0 +1,7 @@
+# Defines: a monthly proposal to update the actions, which are pinned by commit. Used by: GitHub (Dependabot).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

@@ -8,7 +8,12 @@ Every label names where it comes from, so a student can tell a measurement from 
 
 import json
 
-from roombapy import ROOMBA_ERROR_MESSAGES, ROOMBA_STATES, UNVERIFIED_OVERLAP, vendor_error_text
+from roombapy import (
+    ROOMBA_ERROR_MESSAGES,
+    ROOMBA_STATES,
+    UNVERIFIED_OVERLAP,
+    vendor_error_text,
+)
 
 from roombalab.db import ROBOT_STATE_PREFIX, rows
 

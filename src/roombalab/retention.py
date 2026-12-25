@@ -32,7 +32,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from roombalab import anchors, config, holds
-from roombalab.db import OWN_SOURCE_NAME, insert_raw, now_iso, read_connection, to_iso, write_connection, write_transaction
+from roombalab.db import (
+    OWN_SOURCE_NAME,
+    insert_raw,
+    now_iso,
+    read_connection,
+    to_iso,
+    write_connection,
+    write_transaction,
+)
 from roombalab.files import publish_with_sha256, sha256_file
 
 _LOG = logging.getLogger(__name__)

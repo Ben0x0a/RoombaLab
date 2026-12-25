@@ -6,10 +6,12 @@ Uses: conftest (Robot, api), roombalab.server, .robot, .health, .snapshot.
 import asyncio
 import hashlib
 import json
+import re
 import sqlite3
 import threading
 import time
 from datetime import timedelta
+from pathlib import Path
 
 import aiomqtt
 import pytest
@@ -75,7 +77,8 @@ def test_the_api_is_not_described_and_scripts_from_elsewhere_are_blocked(api):
 def test_routes_answer(roomba, api):
     roomba.battery(80)
     roomba.battery(79)
-    assert api.get("/api/status").json() == {"connected": False, "ip": "192.0.2.1", "problems": []}
+    assert api.get("/api/status").json() == {"connected": False, "ip": "192.0.2.1", "problems": [],
+                                             "version": server.version("roombalab")}
     assert api.post("/api/control/explode", headers=JSON).json() == {"error": "unknown command"}
     assert api.get("/api/counts").json() == {"raw": 2, "parse_errors": 0, "positions": 0, "commands": 0}
     assert api.get("/api/state").json()["values"]["batPct"]["value"] == 79
@@ -317,3 +320,32 @@ def test_start_and_stop_are_recorded_in_the_log(monkeypatch):
     assert operations[0] == "collector:start" and operations[-1] == "collector:stop"
     assert "version" in db.execute("SELECT raw_payload FROM raw_messages ORDER BY seq LIMIT 1").fetchone()[0]
     assert integrity.verify_chain()["ok"]
+
+
+# ---- the page
+
+PAGE = Path(__file__).resolve().parents[1] / "public/index.html"  # the tests serve an empty folder in its place
+
+
+def test_the_page_can_be_used_with_a_screen_reader():
+    page = PAGE.read_text(encoding="utf-8")
+    for place in ("status", "cmdmsg", "verifyres", "snapres", "schedmsg"):  # what appears there is read aloud
+        assert re.search(rf'id="{place}"[^>]* role="status"', page), place
+    for name in ("map", "rawop", "week"):
+        assert re.search(rf'id="{name}"[^>]* aria-label="', page), name
+    script = (PAGE.parent / "app.js").read_text(encoding="utf-8")
+    assert 'setAttribute("aria-current", "page")' in script and 'role="img">' not in script
+
+
+def test_white_text_on_the_buttons_is_readable():
+    """WCAG 2.2 AA, 1.4.3: 4.5 to 1."""
+    colours = re.findall(r"--btn:#([0-9a-f]{6})", PAGE.read_text(encoding="utf-8"))
+    assert colours
+    for colour in colours:
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        assert 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 4.5, colour
+
+
+def test_the_page_shows_the_installed_version(roomba, api):
+    assert api.get("/api/status").json()["version"] == server.version("roombalab")

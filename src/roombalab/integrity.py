@@ -12,7 +12,16 @@ import sqlite3
 import sys
 
 from roombalab import anchors, config
-from roombalab.db import CHAIN_VERSION, OWN_SOURCE_NAME, chain_value, db, insert_raw, read_connection, sha, write_transaction
+from roombalab.db import (
+    CHAIN_VERSION,
+    OWN_SOURCE_NAME,
+    chain_value,
+    db,
+    insert_raw,
+    read_connection,
+    sha,
+    write_transaction,
+)
 from roombalab.files import sha256_file
 from roombalab.retention import RETENTION_OPERATION_NAME, read_archive
 

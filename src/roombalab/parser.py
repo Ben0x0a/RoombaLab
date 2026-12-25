@@ -13,7 +13,13 @@ import re
 from typing import Any
 
 from roombalab import health
-from roombalab.db import CACHE_TRANSPORT_NAME, ROBOT_STATE_PREFIX, db, now_iso, write_transaction
+from roombalab.db import (
+    CACHE_TRANSPORT_NAME,
+    ROBOT_STATE_PREFIX,
+    db,
+    now_iso,
+    write_transaction,
+)
 
 # 0.3.0: interpretation labels translated to English (0.2.0 wrote French labels).
 PARSER_VERSION = "0.3.0"
